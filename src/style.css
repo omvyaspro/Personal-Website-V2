@@ -74,7 +74,7 @@ h2{font-size:32px}
 @media(max-width:850px){.film #strip{grid-auto-columns:calc((100% - 20px)/2)}}
 @media(max-width:600px){.film #strip{grid-auto-columns:100%}}
 @media(prefers-reduced-motion:no-preference){
-  .hero{min-height:88svh}
+  .hero{min-height:88svh;overflow:clip}
   .hero canvas{max-height:78svh;object-fit:contain}
 }
 #photos.framed #strip img{outline:1px solid var(--accent);outline-offset:1.5px}
