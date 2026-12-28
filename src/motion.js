@@ -58,7 +58,7 @@ function resizeKnot(){
     canvas.height=Math.round(width*1050/1300)
   }
 }
-function draw(roll,p=0){
+function draw(roll,p=0,fast=false){
   const yaw=p*3.9, scale=136-42*p
   const roundness=smooth(Math.min(1,p/.44))
   ctx.clearRect(0,0,canvas.width,canvas.height)
@@ -67,8 +67,8 @@ function draw(roll,p=0){
   ctx.translate(650,480)
   ctx.rotate(-.32+p*.9)
   ctx.scale(scale,-scale)
-  const stride=phone.matches ? 2 : 1
-  ctx.lineWidth=ringWidth()/scale
+  const stride=fast ? 4 : phone.matches ? 2 : 1
+  ctx.lineWidth=ringWidth()*(fast ? 1.45 : 1)/scale
   ctx.strokeStyle='#af4927'
   ctx.beginPath()
   for(let i=0;i<rings.length;i+=stride){
@@ -109,6 +109,28 @@ media.add('(prefers-reduced-motion: no-preference)', () => {
   const clamp = gsap.utils.clamp(0,1)
   const mix = (a,b,t)=>a+(b-a)*t
 
+  // Use a smaller sample of every lobe during a flick. Restore detail
+  // even if the swipe stops halfway through the transition.
+  let fast=false, lastTime=0, lastPosition=0
+  const restore = gsap.delayedCall(.1,()=>{
+    fast=false
+    paint()
+  }).pause()
+  function renderTimeline(){
+    const now=performance.now()
+    const position=state.progress+state.travel
+    const speed=Math.abs(position-lastPosition)*1000/Math.max(8,now-lastTime)
+    lastPosition=position
+    lastTime=now
+    if(phone.matches && position>0 && position<2 && speed>2.2){
+      fast=true
+      restore.restart(true)
+    }else if(position===0 || position===2 || !phone.matches){
+      fast=false
+      restore.pause()
+    }
+    paint()
+  }
   let framePoseReady=false
   function paint(){
     const p = state.progress, travel = state.travel
@@ -120,10 +142,10 @@ media.add('(prefers-reduced-motion: no-preference)', () => {
       layer.style.display=active ? 'block' : 'none'
     }
     canvas.style.visibility = p>.44 ? 'hidden' : ''
-    photos.classList.toggle('framed',travel>=1)
+    photos.classList.toggle('framed',travel>=.94)
     if(!active){
       framePoseReady=false
-      if(p<=.44) draw(state.roll,p)
+      if(p<=.44) draw(state.roll,p,fast)
       return
     }
     if(p<1) framePoseReady=false
@@ -151,8 +173,8 @@ media.add('(prefers-reduced-motion: no-preference)', () => {
     const cx = mix(box.left+box.width/2,w/2,burst)
     const cy = mix(box.top+box.height/2-45*unit,h*.48,burst)
     pen.strokeStyle='#af4927'
-    const stroke = ringWidth()*unit
-    const stride = mobile ? 2 : 1
+    const stroke = ringWidth()*unit*(fast ? 1.45 : 1)
+    const stride = fast ? 4 : mobile ? 2 : 1
     if(!travel) pen.beginPath()
     for(let i=0;i<rings.length;i+=stride){
       const r = rings[i]
@@ -190,10 +212,10 @@ media.add('(prefers-reduced-motion: no-preference)', () => {
         pen.roundRect(-rx,-ry,2*rx,2*ry,{x:rx*corner,y:ry*corner})
       }
       pen.lineWidth=mix(stroke,1,t)
-      pen.globalAlpha=1-.95*t
+      pen.globalAlpha=(1-.95*t)*(1-smooth(clamp((travel-.88)/.12)))
       pen.stroke()
     }
-    framePoseReady=p===1
+    framePoseReady=p===1 && !fast
     pen.globalAlpha=1
     if(!travel){
       pen.lineWidth=stroke
@@ -201,29 +223,30 @@ media.add('(prefers-reduced-motion: no-preference)', () => {
     }
   }
   // On short screens let the introduction scroll until the knot fits.
-  const pin = gsap.to(state, {
-    progress:1, ease:'none', onUpdate:paint,
+  const pin = ScrollTrigger.create({
+    trigger:hero, pin:true, anticipatePin:1,
+    start:()=> 'top '+Math.min(innerHeight*.06,(innerHeight-hero.offsetHeight)/2,
+      innerHeight*.94-hero.offsetHeight+parseFloat(getComputedStyle(hero).paddingBottom))+'px',
+    end:()=>'+='+Math.round(innerHeight*(phone.matches ? 1.15 : 1.5))
+  })
+
+  // One playhead owns the knot, the moving frame and the photo reveal.
+  // Finish above the gallery pin so its first image is still stationary.
+  gsap.set('#photos .row, #strip',{opacity:0})
+  const sequence = gsap.timeline({
+    defaults:{ease:'none'},
+    onUpdate:renderTimeline,
     scrollTrigger:{
-      trigger:hero, pin:true, anticipatePin:1,
-      start:()=> 'top '+Math.min(innerHeight*.06,(innerHeight-hero.offsetHeight)/2,
-        innerHeight*.94-hero.offsetHeight+parseFloat(getComputedStyle(hero).paddingBottom))+'px',
-      end:()=>'+='+Math.round(innerHeight*(phone.matches ? 1.15 : 1.5)),
-      scrub:true
+      trigger:photos, start:()=>pin.start,
+      end:'top 18%',
+      scrub:.12, fastScrollEnd:3000
     }
-  }).scrollTrigger
-  gsap.to(hero.firstElementChild,{
-    opacity:0, ease:'none',
-    scrollTrigger:{trigger:hero,start:()=>pin.start+.42*(pin.end-pin.start),
-      end:()=>pin.start+.8*(pin.end-pin.start),scrub:true}
   })
-  gsap.to(state,{
-    travel:1,ease:'none',onUpdate:paint,
-    scrollTrigger:{trigger:photos,start:'top 94%',end:'top 10%',scrub:true}
-  })
-  gsap.from('#photos .row, #strip',{
-    opacity:0, ease:'power2.inOut',
-    scrollTrigger:{trigger:photos,start:'top 38%',end:'top 11%',scrub:true}
-  })
+  sequence.to(state,{progress:1,duration:.61},0)
+    .to(hero.firstElementChild,{opacity:0,duration:.23},.255)
+    .to(state,{travel:1,duration:.39},.61)
+    .to('#photos .row, #strip',
+      {opacity:1,duration:.145,ease:'power2.inOut'},.855)
   function refreshKnot(){
     framePoseReady=false
     resizeKnot()
@@ -233,6 +256,7 @@ media.add('(prefers-reduced-motion: no-preference)', () => {
   return ()=>{
     ScrollTrigger.removeEventListener('refresh',refreshKnot)
     document.removeEventListener('visibilitychange',syncSpin)
+    restore.kill()
     rollTween.kill()
     layer.remove()
     canvas.style.visibility=''
@@ -255,7 +279,7 @@ media.add('(prefers-reduced-motion: no-preference) and (min-height: 520px)', () 
     defaults:{ease:'none'},
     scrollTrigger:{
       trigger:section, start:'top 8%', end:()=>'+='+distance(),
-      pin:true, scrub:.16, invalidateOnRefresh:true,
+      pin:true, scrub:phone.matches ? true : .16, invalidateOnRefresh:true,
       onRefresh(){ stops = steps(); lastIndex = -1 },
       snap:{
         snapTo:value=>phone.matches && stops ? Math.round(value*stops)/stops : value,
