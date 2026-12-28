@@ -79,3 +79,16 @@ h2{font-size:32px}
 }
 #photos.framed #strip img{outline:1px solid var(--accent);outline-offset:1.5px}
 .window{overflow-clip-margin:3px}
+@media(max-width:600px){
+  html{scroll-behavior:auto}
+  nav a{display:flex;align-items:center;min-height:44px}
+  nav{padding-bottom:0}
+  .hero small{font-size:11px}
+  .film #strip{will-change:transform}
+  dialog img{height:calc(90svh - 112px)}
+}
+@media(max-width:350px){
+  .hero small{letter-spacing:0;font-size:10px}
+  .controls{gap:5px}
+  h2{font-size:29px}
+}

@@ -28,7 +28,7 @@ function render(all=false){
     const index=(current+n)%photos.length;
     const [file,title,alt]=photos[index];
     const button=document.createElement('button');
-    button.innerHTML='<img src="images/'+file+'" alt="'+alt+'">'+title;
+    button.innerHTML='<img decoding="async" src="previews/'+file+'.webp" alt="'+alt+'">'+title;
     button.onclick=()=>{selected=index;show();viewer.showModal()};
     strip.append(button);
   }

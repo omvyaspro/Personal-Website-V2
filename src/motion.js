@@ -1,6 +1,9 @@
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 gsap.registerPlugin(ScrollTrigger)
+ScrollTrigger.config({ignoreMobileResize:true})
+const phone = window.matchMedia('(max-width: 600px)')
+
 
 const canvas = document.querySelector('.hero canvas')
 const ctx = canvas.getContext('2d')
@@ -62,7 +65,7 @@ media.add('(prefers-reduced-motion: no-preference)', () => {
     canvas.style.visibility = p>0 ? 'hidden' : ''
     photos.classList.toggle('framed',travel>=1)
     if(!active) return
-    const d = Math.min(devicePixelRatio,2)
+    const d = Math.min(devicePixelRatio,phone.matches ? 1.5 : 2)
     const w = layer.clientWidth, h = layer.clientHeight
     if(layer.width!==Math.round(w*d) || layer.height!==Math.round(h*d)){
       layer.width=Math.round(w*d)
@@ -72,10 +75,11 @@ media.add('(prefers-reduced-motion: no-preference)', () => {
     pen.clearRect(0,0,w,h)
     const box = canvas.getBoundingClientRect()
     const unit = Math.min(box.width/1300,box.height/1050)
-    const bounds = photos.getBoundingClientRect()
-    const frames = [...photos.querySelectorAll('#strip img')]
+    // The pinned knot needs no gallery measurements until it starts moving.
+    const bounds = travel ? photos.getBoundingClientRect() : box
+    const frames = !travel ? [box] : [...photos.querySelectorAll('#strip img')]
       .map(img=>img.getBoundingClientRect()).filter(rect=>rect.width && rect.left>=bounds.left-1 && rect.right<=bounds.right+1)
-    if(!frames.length) return
+    if(!frames.length) frames.push(photos.querySelector('#strip img').getBoundingClientRect())
     const a = p*3.9
     const twist = -.32+p*.9
     const scale = unit*(136-42*p)
@@ -84,6 +88,8 @@ media.add('(prefers-reduced-motion: no-preference)', () => {
     const cy = mix(box.top+box.height/2-45*unit,h*.48,burst)
     pen.strokeStyle='#af4927'
     rings.forEach((r,i)=>{
+      // Sample alternate rings on narrow screens, preserving the original curve.
+      if(phone.matches && i%2) return
       const frame = frames[Math.floor(i*frames.length/rings.length)]
       const t = smooth(clamp((travel-.14*(i%20)/19)/.86))
       const x = r.x*cos(a)+r.z*sin(a)
@@ -110,7 +116,7 @@ media.add('(prefers-reduced-motion: no-preference)', () => {
         pen.roundRect(-1,-1,2,2,mix(1,7/Math.max(rx,ry),t))
         pen.scale(1/rx,1/ry)
       }
-      pen.lineWidth=mix(1.22*unit,1,t)
+      pen.lineWidth=mix((phone.matches ? 2.1 : 1.22)*unit,1,t)
       pen.globalAlpha=1-.95*t
       pen.stroke()
       pen.restore()
@@ -123,7 +129,7 @@ media.add('(prefers-reduced-motion: no-preference)', () => {
       trigger:hero, pin:true, anticipatePin:1,
       start:()=> 'top '+Math.min(innerHeight*.06,(innerHeight-hero.offsetHeight)/2,
         innerHeight*.94-hero.offsetHeight+parseFloat(getComputedStyle(hero).paddingBottom))+'px',
-      end:()=>'+='+Math.round(innerHeight*1.5),
+      end:()=>'+='+Math.round(innerHeight*(phone.matches ? 1.15 : 1.5)),
       scrub:true
     }
   }).scrollTrigger
@@ -150,7 +156,7 @@ media.add('(prefers-reduced-motion: no-preference)', () => {
   }
 })
 
-media.add('(prefers-reduced-motion: no-preference) and (min-height: 570px)', () => {
+media.add('(prefers-reduced-motion: no-preference) and (min-height: 520px)', () => {
   const section = document.querySelector('#photos')
   const strip = section.querySelector('#strip')
   const count = section.querySelector('#count')
@@ -158,15 +164,24 @@ media.add('(prefers-reduced-motion: no-preference) and (min-height: 570px)', () 
   strip.populate(true)
   const distance = ()=>strip.scrollWidth-strip.clientWidth
   const steps = ()=>Math.round(distance()/(strip.children[1].offsetLeft-strip.children[0].offsetLeft))
+  let lastIndex = -1
+  let stops = steps()
   const timeline = gsap.timeline({
     defaults:{ease:'none'},
     scrollTrigger:{
       trigger:section, start:'top 8%', end:()=>'+='+distance(),
-      pin:true, scrub:.25, invalidateOnRefresh:true
+      pin:true, scrub:.16, invalidateOnRefresh:true,
+      onRefresh(){ stops = steps(); lastIndex = -1 },
+      snap:{
+        snapTo:value=>phone.matches && stops ? Math.round(value*stops)/stops : value,
+        inertia:false, delay:.16, duration:{min:.12,max:.3}, ease:'power2.out'
+      }
     },
     onUpdate(){
-      const index = Math.round(this.progress()*steps())
-      count.textContent = '0'+(index+1)+' / 0'+(steps()+1)
+      const index = Math.round(this.progress()*stops)
+      if(index===lastIndex) return
+      lastIndex=index
+      count.textContent = '0'+(index+1)+' / 0'+(stops+1)
     }
   })
   timeline.to(strip,{x:()=>-distance()},0).fromTo('.rail',{scaleX:0},{scaleX:1},0)
