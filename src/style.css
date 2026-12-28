@@ -58,3 +58,24 @@ h2{font-size:32px}
 }
 @media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
 .external{stroke:currentColor;stroke-width:1.6;margin-left:4px;vertical-align:middle}
+.window{overflow:clip}
+.film #strip{display:grid;grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:calc((100% - 40px)/3);position:relative}
+.film #strip button{display:block}
+.film #strip img{max-height:50svh}
+.film .rail{background:var(--accent);height:2px;margin-top:26px;transform-origin:left}
+#projects .split{position:relative;--line-width:100%}
+#projects .split::before,#projects .split::after{
+  content:"";position:absolute;left:0;width:var(--line-width);height:7px;
+  background:repeating-linear-gradient(90deg,var(--accent) 0 1px,transparent 1px 14px);
+  opacity:.45;pointer-events:none
+}
+#projects .split::before{top:-15px;border-top:1px solid var(--accent)}
+#projects .split::after{bottom:-15px;border-bottom:1px solid var(--accent)}
+@media(max-width:850px){.film #strip{grid-auto-columns:calc((100% - 20px)/2)}}
+@media(max-width:600px){.film #strip{grid-auto-columns:100%}}
+@media(prefers-reduced-motion:no-preference){
+  .hero{min-height:88svh}
+  .hero canvas{max-height:78svh;object-fit:contain}
+}
+#photos.framed #strip img{outline:1px solid var(--accent);outline-offset:1.5px}
+.window{overflow-clip-margin:3px}

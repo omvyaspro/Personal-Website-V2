@@ -1,0 +1,9 @@
+---
+const { image, alt, category, title } = Astro.props
+---
+<img loading="lazy" src={image} alt={alt} />
+<div>
+  <small>{category}</small>
+  <h3>{title}</h3>
+  <slot />
+</div>

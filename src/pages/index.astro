@@ -1,0 +1,34 @@
+---
+import Header from '../components/Header.astro'
+import Hero from '../components/Hero.astro'
+import Gallery from '../components/Gallery.astro'
+import Section from '../components/Section.astro'
+import Project from '../components/Project.astro'
+import '../style.css'
+---
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Om Vyas — Engineering & Photography</title>
+</head>
+<body id="top">
+  <Header />
+  <main>
+    <Hero />
+    <Gallery />
+    <Section id="projects" title="Projects">
+      <Project image="/images/projectwallpaper.jpeg" alt="Mechanical drawings and drafting tools" category="Web development" title="My first website">
+        <p>I built my first portfolio to learn how HTML, CSS, and JavaScript work together. The photo gallery gave me a place to experiment with framing and layout.</p>
+      </Project>
+    </Section>
+    <Section id="about" title="About me">
+      <p>I’m Om, a fourth-year Computer Engineering student at The Ohio State University. Outside of class, I’ve been playing the cello for over a decade.</p>
+      <p>I’m drawn to the details in car design, from the shape of a wheel to the way light falls across a hood. I took the photos above on my iPhone 14 Pro.</p>
+    </Section>
+  </main>
+<footer>© Om Vyas<a href="#top">Back to top ↑</a></footer>
+<script>import "../motion.js"</script>
+</body>
+</html>
