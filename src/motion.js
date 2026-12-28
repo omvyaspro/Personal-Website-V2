@@ -18,13 +18,20 @@ const rings = Array.from({length:240}, (_,i) => {
   }
 })
 
-// Each lobe adds a half turn. The oval closes after three half turns,
-// so both sides of the ribbon meet at the seam without a visible jump.
-function crossSection(r,roll,yaw,roundness){
+// The knot's local axes are constant throughout the animation.
+for(const r of rings){
   const planar = Math.hypot(r.dx,r.dy)
-  const nx = -r.dy/planar, ny = r.dx/planar
   const length = Math.hypot(planar,r.dz)
-  const bx = -ny*r.dz/length, by = nx*r.dz/length, bz = planar/length
+  r.nx = -r.dy/planar
+  r.ny = r.dx/planar
+  r.bx = -r.ny*r.dz/length
+  r.by = r.nx*r.dz/length
+  r.bz = planar/length
+}
+
+// Each lobe adds a half turn, so both edges meet at the seam.
+function crossSection(r,roll,yaw,roundness){
+  const {nx,ny,bx,by,bz}=r
   const c = cos(r.halfTwist-roll), s = sin(r.halfTwist-roll)
   const wide = .84-.12*roundness, thin = .36+.36*roundness
   // Project the rotating normal and binormal into the camera plane.
@@ -38,24 +45,43 @@ function crossSection(r,roll,yaw,roundness){
   r.angle = .5*Math.atan2(2*xy,xx-yy)
 }
 
-function draw(roll){
+const smooth = t=>t*t*(3-2*t)
+const density = ()=>Math.min(devicePixelRatio,phone.matches ? 1.5 : 2)
+const ringWidth = ()=>phone.matches ? 2.1 : 1.22
+
+// Keep the bitmap proportional to its CSS size without changing grid layout.
+canvas.style.aspectRatio='1300 / 1050'
+function resizeKnot(){
+  const width = Math.min(1300,Math.round(canvas.clientWidth*2))
+  if(width && canvas.width!==width){
+    canvas.width=width
+    canvas.height=Math.round(width*1050/1300)
+  }
+}
+function draw(roll,p=0){
+  const yaw=p*3.9, scale=136-42*p
+  const roundness=smooth(Math.min(1,p/.44))
   ctx.clearRect(0,0,canvas.width,canvas.height)
   ctx.save()
+  ctx.scale(canvas.width/1300,canvas.height/1050)
   ctx.translate(650,480)
-  ctx.rotate(-.32)
-  ctx.scale(136,-136)
-  const mobile = phone.matches
-  ctx.lineWidth = (mobile ? 2.1 : 1.22)/136
-  ctx.strokeStyle = '#af4927'
-  for(let i=0;i<rings.length;i+=mobile ? 2 : 1){
-    const r = rings[i]
-    crossSection(r,roll,0,0)
-    ctx.beginPath()
-    ctx.ellipse(r.x,r.y,r.major,r.minor,r.angle,0,2*PI)
-    ctx.stroke()
+  ctx.rotate(-.32+p*.9)
+  ctx.scale(scale,-scale)
+  const stride=phone.matches ? 2 : 1
+  ctx.lineWidth=ringWidth()/scale
+  ctx.strokeStyle='#af4927'
+  ctx.beginPath()
+  for(let i=0;i<rings.length;i+=stride){
+    const r=rings[i]
+    crossSection(r,roll+p*PI,yaw,roundness)
+    const x=r.x*cos(yaw)+r.z*sin(yaw)
+    ctx.moveTo(x+r.major*cos(r.angle),r.y+r.major*sin(r.angle))
+    ctx.ellipse(x,r.y,r.major,r.minor,r.angle,0,2*PI)
   }
+  ctx.stroke()
   ctx.restore()
 }
+resizeKnot()
 draw(0)
 
 const media = gsap.matchMedia()
@@ -82,17 +108,26 @@ media.add('(prefers-reduced-motion: no-preference)', () => {
   syncSpin()
   const clamp = gsap.utils.clamp(0,1)
   const mix = (a,b,t)=>a+(b-a)*t
-  const smooth = t=>t*t*(3-2*t)
+
+  let framePoseReady=false
   function paint(){
     const p = state.progress, travel = state.travel
     syncSpin()
-    const active = p>0 && travel<1
-    layer.hidden = !active
-    layer.style.display = active ? 'block' : 'none'
-    canvas.style.visibility = p>0 ? 'hidden' : ''
+    // Keep the knot on its own surface until the rings actually separate.
+    const active = p>.44 && travel<1
+    if(layer.hidden===active){
+      layer.hidden=!active
+      layer.style.display=active ? 'block' : 'none'
+    }
+    canvas.style.visibility = p>.44 ? 'hidden' : ''
     photos.classList.toggle('framed',travel>=1)
-    if(!active) return
-    const d = Math.min(devicePixelRatio,phone.matches ? 1.5 : 2)
+    if(!active){
+      framePoseReady=false
+      if(p<=.44) draw(state.roll,p)
+      return
+    }
+    if(p<1) framePoseReady=false
+    const d = density()
     const w = layer.clientWidth, h = layer.clientHeight
     if(layer.width!==Math.round(w*d) || layer.height!==Math.round(h*d)){
       layer.width=Math.round(w*d)
@@ -103,8 +138,9 @@ media.add('(prefers-reduced-motion: no-preference)', () => {
     const box = canvas.getBoundingClientRect()
     const unit = Math.min(box.width/1300,box.height/1050)
     // The pinned knot needs no gallery measurements until it starts moving.
-    const bounds = travel ? photos.getBoundingClientRect() : box
-    const frames = !travel ? [box] : [...photos.querySelectorAll('#strip img')]
+    const mobile = phone.matches
+    const bounds = travel && !mobile ? photos.getBoundingClientRect() : box
+    const frames = !travel ? [box] : mobile ? [photos.querySelector('#strip img').getBoundingClientRect()] : [...photos.querySelectorAll('#strip img')]
       .map(img=>img.getBoundingClientRect()).filter(rect=>rect.width && rect.left>=bounds.left-1 && rect.right<=bounds.right+1)
     if(!frames.length) frames.push(photos.querySelector('#strip img').getBoundingClientRect())
     const a = p*3.9
@@ -115,38 +151,54 @@ media.add('(prefers-reduced-motion: no-preference)', () => {
     const cx = mix(box.left+box.width/2,w/2,burst)
     const cy = mix(box.top+box.height/2-45*unit,h*.48,burst)
     pen.strokeStyle='#af4927'
-    rings.forEach((r,i)=>{
-      // Sample alternate rings on narrow screens, preserving the original curve.
-      if(phone.matches && i%2) return
+    const stroke = ringWidth()*unit
+    const stride = mobile ? 2 : 1
+    if(!travel) pen.beginPath()
+    for(let i=0;i<rings.length;i+=stride){
+      const r = rings[i]
+
       const frame = frames[Math.floor(i*frames.length/rings.length)]
       const t = smooth(clamp((travel-.14*(i%20)/19)/.86))
       const x = r.x*cos(a)+r.z*sin(a)
-      crossSection(r,state.roll+p*PI,a,roundness)
+      // Once fully open, only the destinations move. Reuse the projected rings.
+      if(!framePoseReady) crossSection(r,state.roll+p*PI,a,roundness)
       const angle = r.phase+p*1.7+burst*(i%20)*.024
       const radius = burst*(.52+.48*(i%20)/19)
       const sx = cx+scale*(x*cos(twist)+r.y*sin(twist))+w*.32*radius*cos(angle)
       const sy = cy+scale*(x*sin(twist)-r.y*cos(twist))+h*.32*radius*sin(angle)
+      if(!travel){
+        const rotation = twist-r.angle
+        const major=scale*r.major
+        pen.moveTo(sx+major*cos(rotation),sy+major*sin(rotation))
+        pen.ellipse(sx,sy,major,scale*r.minor,rotation,0,2*PI)
+        continue
+      }
       const tx = frame.left+frame.width/2, ty = frame.top+frame.height/2
       const rx = mix(Math.max(.1,scale*r.minor),frame.width/2+2,t)
       const ry = mix(scale*r.major,frame.height/2+2,t)
       // Ellipses are symmetric under half turns. Take the short turn to align each frame.
       const rotation = twist-r.angle+PI/2
       const theta = rotation-Math.round(rotation/PI)*PI
-      pen.save()
-      pen.translate(mix(sx,tx,t),mix(sy,ty,t)+sin(t*PI)*cos(angle)*h*.09)
-      pen.rotate(theta*(1-t))
+      const rotationToFrame=theta*(1-t)
+      const c=cos(rotationToFrame)*d, sn=sin(rotationToFrame)*d
+      const px=mix(sx,tx,t)*d, py=(mix(sy,ty,t)+sin(t*PI)*cos(angle)*h*.09)*d
+      pen.setTransform(c,sn,-sn,c,px,py)
       pen.beginPath()
       if(t===0) pen.ellipse(0,0,rx,ry,0,0,2*PI)
       else {
-        pen.scale(rx,ry)
-        pen.roundRect(-1,-1,2,2,mix(1,7/Math.max(rx,ry),t))
-        pen.scale(1/rx,1/ry)
+        const corner=mix(1,7/Math.max(rx,ry),t)
+        pen.roundRect(-rx,-ry,2*rx,2*ry,{x:rx*corner,y:ry*corner})
       }
-      pen.lineWidth=mix((phone.matches ? 2.1 : 1.22)*unit,1,t)
+      pen.lineWidth=mix(stroke,1,t)
       pen.globalAlpha=1-.95*t
       pen.stroke()
-      pen.restore()
-    })
+    }
+    framePoseReady=p===1
+    pen.globalAlpha=1
+    if(!travel){
+      pen.lineWidth=stroke
+      pen.stroke()
+    }
   }
   // On short screens let the introduction scroll until the knot fits.
   const pin = gsap.to(state, {
@@ -172,9 +224,14 @@ media.add('(prefers-reduced-motion: no-preference)', () => {
     opacity:0, ease:'power2.inOut',
     scrollTrigger:{trigger:photos,start:'top 38%',end:'top 11%',scrub:true}
   })
-  ScrollTrigger.addEventListener('refresh',paint)
+  function refreshKnot(){
+    framePoseReady=false
+    resizeKnot()
+    paint()
+  }
+  ScrollTrigger.addEventListener('refresh',refreshKnot)
   return ()=>{
-    ScrollTrigger.removeEventListener('refresh',paint)
+    ScrollTrigger.removeEventListener('refresh',refreshKnot)
     document.removeEventListener('visibilitychange',syncSpin)
     rollTween.kill()
     layer.remove()
