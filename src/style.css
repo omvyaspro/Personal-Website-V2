@@ -92,3 +92,13 @@ h2{font-size:32px}
   .controls{gap:5px}
   h2{font-size:29px}
 }
+
+#about{display:grid;grid-template-columns:1.4fr 1fr;align-items:center;gap:6%;padding-block:clamp(38px,5vw,72px)}
+#about h2{margin-bottom:28px}
+#about p:last-child{margin-bottom:0}
+#about .portrait{width:min(100%,320px);aspect-ratio:824/1098;justify-self:center;overflow:hidden;border-radius:5px;position:relative}
+#about .portrait img{position:absolute;left:-5%;top:-5%;width:110%;height:117%;object-fit:fill}
+@media(max-width:700px){
+  #about{grid-template-columns:1fr;gap:28px}
+  #about .portrait{width:min(85%,280px)}
+}
